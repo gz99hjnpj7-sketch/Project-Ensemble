@@ -3,5 +3,7 @@ import { KalshiConnector } from "./kalshi";
 import { PolymarketConnector } from "./polymarket";
 
 export function getEnabledConnectors(): MarketConnector[] {
-  return [new PolymarketConnector(), new KalshiConnector()];
+  const connectors: MarketConnector[] = [new PolymarketConnector()];
+  if (process.env.ENABLE_KALSHI === "true") connectors.push(new KalshiConnector());
+  return connectors;
 }

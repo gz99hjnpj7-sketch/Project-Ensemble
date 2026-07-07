@@ -108,4 +108,26 @@ describe("matchDeterministically", () => {
     const result = matchDeterministically({ question: "Will a pop singer release an album?", eventTitle: "Music", sourceSlug: null, category: ForecastCategory.OTHER }, clusters);
     expect(result.kind).toBe("unmatched");
   });
+
+  it("matches Kalshi-style equivalent markets into the five active clusters", () => {
+    const kalshiClusters = seedClusters.map((cluster) => ({ id: cluster.slug, slug: cluster.slug, category: cluster.category, title: cluster.title, description: cluster.description }));
+    expect([
+      matchDeterministically({ question: "Who will win the 2028 U.S. presidential election?", eventTitle: "2028 presidential election winner", sourceSlug: "PRES-2028", category: ForecastCategory.POLITICS }, kalshiClusters),
+      matchDeterministically({ question: "Will there be at least one Fed rate cut in 2026?", eventTitle: "Fed rate cuts 2026", sourceSlug: "FEDCUT-26", category: ForecastCategory.MACRO }, kalshiClusters),
+      matchDeterministically({ question: "Will Democrats control the House after the 2026 midterms?", eventTitle: "House control 2026", sourceSlug: "HOUSEDEM-26", category: ForecastCategory.POLITICS }, kalshiClusters),
+      matchDeterministically({ question: "Will OpenAI release a new frontier model before Oct 1, 2026?", eventTitle: "OpenAI frontier model by September 30 2026", sourceSlug: "OPENAI-FRONTIER", category: ForecastCategory.OTHER }, kalshiClusters),
+      matchDeterministically({ question: "Will Bitcoin reach $100,000 by Dec 31, 2026?", eventTitle: "Bitcoin $100k 2026", sourceSlug: "BTC-100K", category: ForecastCategory.CRYPTO }, kalshiClusters)
+    ].map((match, index) => match.kind === "matched" ? match.clusterId : `unmatched-${index}`)).toEqual([
+      "us-presidential-2028",
+      "fed-rate-path",
+      "us-2026-midterms",
+      "frontier-ai-timeline",
+      "bitcoin-price"
+    ]);
+  });
+
+  it("keeps unrelated Kalshi markets out of active clusters", () => {
+    const result = matchDeterministically({ question: "Will the Fed hike rates in 2026?", eventTitle: "Federal Reserve rate hikes", sourceSlug: "FEDHIKE-26", category: ForecastCategory.MACRO }, seedClusters.map((cluster) => ({ id: cluster.slug, slug: cluster.slug, category: cluster.category, title: cluster.title, description: cluster.description })));
+    expect(result.kind).toBe("unmatched");
+  });
 });

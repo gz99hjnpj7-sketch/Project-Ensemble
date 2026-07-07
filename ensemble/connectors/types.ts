@@ -30,5 +30,11 @@ export type NormalizedMarketInput = {
 export type MarketConnector = {
   sourcePlatform: SourcePlatform;
   fetchMarkets(now?: Date): Promise<NormalizedMarketInput[]>;
-  getDiagnostics?(): { errors: string[] };
+  getDiagnostics?(): ConnectorDiagnostics;
+};
+
+export type ConnectorDiagnostics = {
+  errors: string[];
+  warnings?: string[];
+  skipped?: Array<{ sourceMarketId: string; reason: string }>;
 };

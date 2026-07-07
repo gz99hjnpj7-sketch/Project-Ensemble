@@ -1,6 +1,6 @@
 # Future News App Project Tracker
 
-Last updated: 2026-06-23
+Last updated: 2026-07-07
 
 This is the active product tracker for the Future News / Ensemble app. It should **not** be archived. Keep this file current whenever the product goal, version status, roadmap, data pipeline, or quality bar changes.
 
@@ -57,23 +57,25 @@ The final goal is not just a table of prediction-market prices. The final goal i
 
 ## 3. Current Status Summary
 
-Current version: **V1.2 - Deterministic Five-Event Forecast Terminal**
+Current version: **V1.4 - Story Cards + Explanation Layer**
 
 Milestone state:
 
 ```text
 V0 is archived.
-V1.2 is the current active baseline.
-V1.3 is in progress.
+V1.3 is the completed reliability and movement baseline.
+V1.4 is in progress as the active product-experience milestone.
 ```
 
-Current estimated progress toward final product: **roughly 24% achieved**
+Current estimated progress toward final product: **roughly 38% achieved**
 
 This percentage is a rough planning signal, not a mathematical truth. It should help answer "what state are we in?" but should not become a target to optimize directly.
 
 ```text
-Current system has a real working pipeline and audited composites,
-but it is still narrow, deterministic, and not yet a full future-news synthesis app.
+Current system has a reliable five-event Polymarket pipeline, audited composites,
+source movement, health reporting, deterministic future-news story cards,
+and gated Kalshi evaluation plumbing for equivalent seed-event markets,
+but it is still narrow, deterministic, and not yet a full multi-source synthesis app.
 ```
 
 Tracking convention:
@@ -88,19 +90,19 @@ Do not chase the number at the expense of product coherence.
 
 | Area | Weight toward final | Current completion | Weighted progress |
 | --- | ---: | ---: | ---: |
-| Data ingestion | 15% | 45% | 6.75% |
-| Event matching/clustering | 15% | 30% | 4.50% |
-| Source quality engine | 15% | 70% | 10.50% |
-| Composite math | 15% | 45% | 6.75% |
-| Change detection | 10% | 5% | 0.50% |
-| News synthesis | 15% | 0% | 0.00% |
-| UI/product experience | 10% | 30% | 3.00% |
-| Operations/reliability | 5% | 35% | 1.75% |
+| Data ingestion | 15% | 60% | 9.00% |
+| Event matching/clustering | 15% | 35% | 5.25% |
+| Source quality engine | 15% | 75% | 11.25% |
+| Composite math | 15% | 55% | 8.25% |
+| Change detection | 10% | 45% | 4.50% |
+| News synthesis | 15% | 25% | 3.75% |
+| UI/product experience | 10% | 55% | 5.50% |
+| Operations/reliability | 5% | 60% | 3.00% |
 
-Weighted total: roughly **24% to 34%**, depending on how much credit is given to the existing backend. For tracking discipline, use the conservative label:
+Weighted total: roughly **38% to 50%**, depending on how much credit is given to the existing backend. For tracking discipline, use the conservative label:
 
 ```text
-Official current progress band: about 24%
+Official current progress band: about 38%
 ```
 
 ## 4. Version History
@@ -130,8 +132,8 @@ Current convention:
 
 ```text
 V0 = archived prototype in archive/ensemble-v1
-V1.2 = current active baseline in repo root
-V1.3 = next milestone to start after this baseline
+V1.3 = completed reliability and movement baseline in repo root
+V1.4 = active story-card and explanation milestone
 ```
 
 ### V0 - Prototype / Archived Root Version
@@ -201,7 +203,7 @@ Approx final-goal progress: **20%**
 
 Date: 2026-06-23
 
-Status: Current active baseline. This is the version to preserve as the reference point before starting V1.3.
+Status: Superseded by V1.3/V1.4.
 
 What it achieved:
 
@@ -235,6 +237,38 @@ V1.2 baseline criteria:
 - Each of the five current events has at least one included source.
 - Current source/composite math has been manually QA'd against the dashboard.
 - Tests and typecheck had passed at the time this baseline was recorded.
+
+### V1.3 - Movement + Reliability
+
+Date: 2026-07-07
+
+Status: Completed reliability and movement baseline.
+
+What it achieved:
+
+- Added durable algorithm-version comparability for current and historical composites.
+- Added Polymarket historical source backfill into `MarketSnapshot`.
+- Added honest composite movement fields and real source-level movement drivers.
+- Made ingestion non-destructive so current forecasts survive connector failures.
+- Added snapshot dedupe, bounded CLOB concurrency, retry/backoff, connector diagnostics, and `/api/health`.
+- Kept Kalshi parked unless `ENABLE_KALSHI=true`.
+
+Approx final-goal progress: **32%**
+
+### V1.4 - Story Cards + Explanation Layer
+
+Date: 2026-07-07
+
+Status: Active milestone.
+
+What it adds:
+
+- Deterministic story cards with headline, lead, change summary, trust label, source basis, watch items, and movement explanations.
+- Dashboard “Future News Brief” story-card band above the dense terminal table.
+- Detail-page sections for why the forecast moved, trust checks, source basis, watch items, chart, and source audit.
+- API/read-model additions for `storyCard` and accurate `sourceRoleCounts`.
+
+Approx final-goal progress target: **38%**
 
 ## 5. Current Architecture
 
@@ -286,8 +320,8 @@ Main code areas:
 - It has only five seed events.
 - No automatic event discovery.
 - Lightweight deterministic future-news headlines exist, but no LLM summarization or deeper narrative synthesis exists yet.
-- No real cross-market synthesis beyond Polymarket.
-- Kalshi is present as a connector boundary but is currently parked. It should not be treated as an active signal until it either produces useful equivalent markets or is explicitly removed from the enabled source path.
+- No default cross-market synthesis beyond Polymarket.
+- Kalshi is available only as a gated evaluation path behind `ENABLE_KALSHI=true`; it should not be treated as an active default signal until it proves useful for at least two of the five seed events.
 - Basic movement display exists, but true 24h/7d/30d values require enough comparable future runs.
 - Source-level movement exists on detail pages, but driver explanations are still basic.
 - Polymarket has basic retry/backoff and query-level diagnostic logging; production monitoring is still missing.
@@ -301,10 +335,10 @@ Main code areas:
 
 | Version | Target | Status | Rough target progress |
 | --- | --- | --- | ---: |
-| V1.2 | Five-event source-audited terminal | Current baseline | 24% |
-| V1.3 | Movement tracking, connector reliability, and first headline MVP | In progress | 32% |
-| V1.4 | Event detail pages, source audit UI, and lightweight story cards | Planned | 38% |
-| V2.0 | Multi-source prediction-market ingestion and Kalshi decision | Planned | 48% |
+| V1.2 | Five-event source-audited terminal | Superseded | 24% |
+| V1.3 | Movement tracking, connector reliability, and first headline MVP | Completed | 32% |
+| V1.4 | Story cards and explanation layer | In progress | 38% |
+| V2.0 | Multi-source prediction-market ingestion and Kalshi evaluation | Planned / gated spike started | 48% |
 | V2.5 | Dynamic event discovery and clustering | Planned | 60% |
 | V3.0 | Full future-news synthesis layer | Planned | 72% |
 | V3.5 | Personalized future-news dashboard | Planned | 80% |
@@ -490,11 +524,9 @@ Synthesize across multiple prediction-market venues, not only Polymarket.
 
 Needed additions:
 
-- Decide whether Kalshi should be reactivated or removed from the active connector path.
-- If reactivated, make Kalshi minimally useful for equivalent seed-event markets.
-- If not reactivated, keep Kalshi clearly parked in code and docs so it does not confuse ingestion QA.
-- Normalize Kalshi equivalent markets.
-- Create source-platform-specific quote handling.
+- Keep Kalshi gated behind `ENABLE_KALSHI=true`; production default remains Polymarket-only.
+- Use the public Kalshi market-data endpoint and local seed-event filtering for the five seed-event markets only.
+- Normalize Kalshi equivalent markets with source-platform-specific quote handling.
 - Compare same-event prices across venues.
 - Avoid double counting duplicate books from different platforms.
 - Add platform diversity to quality scoring.
@@ -509,13 +541,31 @@ platformAdjustedWeight =
   * duplicateBookAdjustment
 ```
 
+Initial gated-spike defaults:
+
+- `platformReliabilityWeight.POLYMARKET = 1.0`
+- `platformReliabilityWeight.KALSHI = 0.85`
+- `duplicateBookAdjustment = 1.0` for the primary equivalent book
+- `duplicateBookAdjustment = 0.75` for first cross-platform duplicate equivalent books
+- `duplicateBookAdjustment = 0.5` for additional same-platform duplicate books
+
+Kalshi should only be considered for default activation after `ENABLE_KALSHI=true` ingestion shows at least two of the five seed events with matched Kalshi sources at quality score `>= 45` and no obvious semantic mismatch.
+
+QA note from 2026-07-07:
+
+- Kalshi public market data is reachable at `https://external-api.kalshi.com/trade-api/v2/markets`.
+- The old `trading-api.kalshi.com` host returned `401 Unauthorized` for public market fetches and should not be used for this spike.
+- Live connector probe reached Kalshi successfully but found zero seed-equivalent matches in the current paged open-market sample.
+- This is acceptable for the gated spike: no Kalshi markets are persisted into composites until the matcher finds equivalent seed-event markets.
+- Skipped-market diagnostics are intentionally compact and limited to plausible seed candidates so ingestion run logs do not balloon on sports/weather markets.
+
 Acceptance criteria:
 
 - At least two platforms contribute to at least two seed events.
 - Source audit shows platform-by-platform differences.
 - Composite handles duplicate event books safely.
 
-Current progress: **10% of this step**
+Current progress: **20% of this step**
 
 ### Step 6 - Dynamic Event Discovery
 
@@ -792,7 +842,7 @@ Highest-priority next actions:
 5. Add an ingestion audit command/script that prints the five-event source table.
 6. Make database migrations clean from an empty database.
 7. Turn current manual QA SQL into a repeatable test or script.
-8. Explicitly park/disable Kalshi in code/docs or schedule a minimal Kalshi reactivation spike.
+8. Run the gated Kalshi evaluation spike with `ENABLE_KALSHI=true` and review audit output before any default activation.
 9. Define `topicImportanceScore` before building dynamic discovery.
 
 ## 14. Definition Of Done For Final Product

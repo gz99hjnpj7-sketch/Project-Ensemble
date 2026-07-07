@@ -72,7 +72,10 @@ export const seedClusters: SeedCluster[] = [
     description: "Whether OpenAI releases a new frontier model on or before September 30, 2026.",
     rule: {
       targetMetric: "frontier-ai-release",
-      includePatterns: [/\bopenai\b.*\brelease a new frontier model\b.*\bseptember 30, 2026\b/i],
+      includePatterns: [
+        /\bopenai\b.*\brelease a new frontier model\b.*\bseptember 30,? 2026\b/i,
+        /\bopenai\b.*\brelease a new frontier model\b.*\bbefore oct(?:ober)?\.? 1,? 2026\b/i
+      ],
       excludePatterns: [/\bbest ai model\b/i, /\bagi\b/i, /\bclaude\b/i, /\bgemini\b/i, /\bgpt[- ]?6\b/i]
     }
   },
@@ -83,7 +86,11 @@ export const seedClusters: SeedCluster[] = [
     description: "Whether Bitcoin reaches $100,000 by December 31, 2026.",
     rule: {
       targetMetric: "bitcoin-upside-2026",
-      includePatterns: [/\bbitcoin\b.*\breach \$?100,?000\b.*\bdecember 31, 2026\b/i],
+      includePatterns: [
+        /\bbitcoin\b.*\breach \$?100,?000\b.*\bdecember 31, 2026\b/i,
+        /\bbitcoin\b.*\breach \$?100,?000\b.*\bdec(?:ember)?\.? 31,? 2026\b/i,
+        /\bbitcoin\b.*\$?100k\b.*\b2026\b/i
+      ],
       excludePatterns: [/\bdip\b/i, /\bbefore gta vi\b/i, /\bsatoshi\b/i, /\$?(90,?000|110,?000|120,?000|130,?000|140,?000|150,?000|160,?000|170,?000|180,?000|190,?000|200,?000|250,?000|150k)\b/i]
     }
   }

@@ -24,14 +24,20 @@ export type CompositeResult = {
   qualityScore: number;
   policy: CompositePolicyDecision;
   outcomeBreakdown?: Array<{ name: string; probability: number }>;
-  sourceBreakdown: Array<CompositeInput & { rawProbability: number | null; displayQuestion: string; orientation: string; sourceRole: "headline" | "supporting" | "excluded"; weight: number; contribution: number | null; included: boolean; outcomeBreakdown?: Array<{ name: string; probability: number }> }>;
+  sourceBreakdown: Array<CompositeInput & SourceWeightMetadata & { rawProbability: number | null; displayQuestion: string; orientation: string; sourceRole: "headline" | "supporting" | "excluded"; weight: number; contribution: number | null; included: boolean; outcomeBreakdown?: Array<{ name: string; probability: number }> }>;
 };
 
 export type CompositeOptions = {
   targetMetric?: ClusterTargetMetric;
 };
 
-type WeightedInput = CompositeInput & { rawProbability: number | null; displayQuestion: string; orientation: string; weight: number };
+type SourceWeightMetadata = {
+  platformReliabilityWeight: number;
+  duplicateBookAdjustment: number;
+  finalWeight: number;
+  equivalenceKey?: string;
+};
+type WeightedInput = CompositeInput & SourceWeightMetadata & { rawProbability: number | null; displayQuestion: string; orientation: string; weight: number };
 type SpecialComposite = {
   probability: number;
   contributingIds: Set<string>;
@@ -43,9 +49,14 @@ export function computeCompositeForecast(inputs: CompositeInput[], options: Comp
   const policy = decideCompositePolicy(inputs.map((input) => ({ marketId: input.marketId, probability: input.probability, qualityScore: input.qualityScore, recencyScore: input.recencyScore, resolutionStatus: input.resolutionStatus, warnings: input.warnings })));
   const includedIds = new Set(policy.includedMarketIds);
   const normalizedInputs = inputs.map((input) => standardizeInput(input, options));
+  const weightMetadata = computeSourceWeightMetadata(normalizedInputs);
   const usable = normalizedInputs.filter((input) => includedIds.has(input.marketId));
   if (!usable.length) return { compositeProbability: null, qualityScore: 0, confidence: SignalConfidence.LOW, policy, sourceBreakdown: [] };
-  const weighted = usable.map((input) => ({ ...input, weight: Math.max(input.qualityScore / 100, 0.05) * Math.max(input.recencyScore / 100, 0.05) * (input.weightOverride ?? 1) }));
+  const weighted = usable.map((input) => {
+    const metadata = weightMetadata.get(input.marketId) ?? defaultWeightMetadata(input);
+    const weight = Math.max(input.qualityScore / 100, 0.05) * Math.max(input.recencyScore / 100, 0.05) * metadata.platformReliabilityWeight * metadata.duplicateBookAdjustment * (input.weightOverride ?? 1);
+    return { ...input, ...metadata, finalWeight: weight, weight };
+  });
   const specialComposite =
     options.targetMetric === "at-least-one-fed-cut-2026" ? computeFedCutComposite(weighted)
       : options.targetMetric === "democratic-congress-control-2026" ? computeDemocraticHouseComposite(weighted)
@@ -66,12 +77,15 @@ export function computeCompositeForecast(inputs: CompositeInput[], options: Comp
     outcomeBreakdown: composite.breakdown,
     sourceBreakdown: normalizedInputs.map((input) => {
       const weightedInput = weighted.find((candidate) => candidate.marketId === input.marketId);
+      const metadata = weightMetadata.get(input.marketId) ?? defaultWeightMetadata(input);
       const weight = weightedInput?.weight ?? 0;
       const isHeadline = composite.contributingIds.has(input.marketId);
       const isSupporting = composite.supportingIds.has(input.marketId);
       return {
         ...input,
+        ...metadata,
         weight,
+        finalWeight: weight,
         sourceRole: isHeadline ? "headline" : isSupporting ? "supporting" : "excluded",
         included: includedIds.has(input.marketId) && isHeadline,
         contribution: compositeProbability === null || contributionWeight <= 0 || input.probability === null || !isHeadline ? null : (input.probability * weight) / contributionWeight,
@@ -79,6 +93,61 @@ export function computeCompositeForecast(inputs: CompositeInput[], options: Comp
       };
     })
   };
+}
+
+function computeSourceWeightMetadata(inputs: Array<CompositeInput & { displayQuestion: string }>): Map<string, SourceWeightMetadata> {
+  const metadata = new Map<string, SourceWeightMetadata>();
+  const byKey = new Map<string, typeof inputs>();
+  for (const input of inputs) {
+    const equivalenceKey = equivalenceKeyFor(input);
+    const base = defaultWeightMetadata(input, equivalenceKey);
+    metadata.set(input.marketId, base);
+    if (!equivalenceKey) continue;
+    byKey.set(equivalenceKey, [...(byKey.get(equivalenceKey) ?? []), input]);
+  }
+
+  for (const [equivalenceKey, group] of byKey.entries()) {
+    const ordered = [...group].sort((a, b) => platformPriority(a.sourcePlatform) - platformPriority(b.sourcePlatform) || sourceStrength(b) - sourceStrength(a));
+    const seenPlatforms = new Set<string>();
+    for (const input of ordered) {
+      const duplicateBookAdjustment = seenPlatforms.size === 0 ? 1 : seenPlatforms.has(input.sourcePlatform) ? 0.5 : 0.75;
+      seenPlatforms.add(input.sourcePlatform);
+      metadata.set(input.marketId, defaultWeightMetadata(input, equivalenceKey, duplicateBookAdjustment));
+    }
+  }
+  return metadata;
+}
+
+function defaultWeightMetadata(input: Pick<CompositeInput, "sourcePlatform">, equivalenceKey?: string, duplicateBookAdjustment = 1): SourceWeightMetadata {
+  return {
+    platformReliabilityWeight: platformReliabilityWeight(input.sourcePlatform),
+    duplicateBookAdjustment,
+    finalWeight: 0,
+    ...(equivalenceKey ? { equivalenceKey } : {})
+  };
+}
+
+function platformReliabilityWeight(sourcePlatform: string): number {
+  return sourcePlatform === "KALSHI" ? 0.85 : 1;
+}
+
+function platformPriority(sourcePlatform: string): number {
+  if (sourcePlatform === "POLYMARKET") return 0;
+  if (sourcePlatform === "KALSHI") return 1;
+  return 2;
+}
+
+function sourceStrength(input: Pick<CompositeInput, "qualityScore" | "recencyScore">): number {
+  return Math.max(input.qualityScore / 100, 0.05) * Math.max(input.recencyScore / 100, 0.05);
+}
+
+function equivalenceKeyFor(input: Pick<CompositeInput, "question"> & { displayQuestion?: string }): string | undefined {
+  const normalized = (input.displayQuestion || input.question)
+    .toLowerCase()
+    .replace(/\$100,?000/g, "100000")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return normalized.length >= 12 ? normalized : undefined;
 }
 
 function computeDefaultComposite(weighted: WeightedInput[]): SpecialComposite {

@@ -12,6 +12,47 @@ describe("computeCompositeForecast", () => {
     expect(result.confidence).toBe(SignalConfidence.HIGH);
     expect(result.sourceBreakdown).toHaveLength(2);
   });
+
+  it("applies platform reliability weight and exposes the final source weight", () => {
+    const result = computeCompositeForecast([
+      { marketId: "pm-fed", sourcePlatform: "POLYMARKET", question: "Will there be at least one Fed rate cut in 2026?", probability: 0.6, qualityScore: 90, recencyScore: 100, resolutionStatus: ResolutionStatus.OPEN, warnings: [] },
+      { marketId: "kalshi-fed", sourcePlatform: "KALSHI", question: "Will there be at least one Fed rate cut in 2026?", probability: 0.4, qualityScore: 100, recencyScore: 100, resolutionStatus: ResolutionStatus.OPEN, warnings: [] }
+    ]);
+
+    const kalshi = result.sourceBreakdown.find((source) => source.marketId === "kalshi-fed");
+    expect(kalshi).toMatchObject({
+      platformReliabilityWeight: 0.85,
+      duplicateBookAdjustment: 0.75,
+      equivalenceKey: "will-there-be-at-least-one-fed-rate-cut-in-2026"
+    });
+    expect(kalshi?.finalWeight).toBeCloseTo(0.6375);
+    expect(result.compositeProbability).toBeGreaterThan(0.5);
+    expect(result.compositeProbability).toBeLessThan(0.6);
+  });
+
+  it("discounts additional same-platform duplicate books", () => {
+    const result = computeCompositeForecast([
+      { marketId: "pm-fed-a", sourcePlatform: "POLYMARKET", question: "Will there be at least one Fed rate cut in 2026?", probability: 0.6, qualityScore: 90, recencyScore: 100, resolutionStatus: ResolutionStatus.OPEN, warnings: [] },
+      { marketId: "pm-fed-b", sourcePlatform: "POLYMARKET", question: "Will there be at least one Fed rate cut in 2026?", probability: 0.3, qualityScore: 80, recencyScore: 100, resolutionStatus: ResolutionStatus.OPEN, warnings: [] }
+    ]);
+
+    expect(result.sourceBreakdown.find((source) => source.marketId === "pm-fed-a")?.duplicateBookAdjustment).toBe(1);
+    expect(result.sourceBreakdown.find((source) => source.marketId === "pm-fed-b")?.duplicateBookAdjustment).toBe(0.5);
+    expect(result.sourceBreakdown.find((source) => source.marketId === "pm-fed-b")?.finalWeight).toBeCloseTo(0.4);
+    expect(result.compositeProbability).toBeGreaterThan(0.49);
+  });
+
+  it("keeps the strongest same-platform duplicate as the primary equivalent source", () => {
+    const result = computeCompositeForecast([
+      { marketId: "thin-first", sourcePlatform: "POLYMARKET", question: "Will there be at least one Fed rate cut in 2026?", probability: 0.3, qualityScore: 40, recencyScore: 50, resolutionStatus: ResolutionStatus.OPEN, warnings: [] },
+      { marketId: "strong-second", sourcePlatform: "POLYMARKET", question: "Will there be at least one Fed rate cut in 2026?", probability: 0.6, qualityScore: 90, recencyScore: 100, resolutionStatus: ResolutionStatus.OPEN, warnings: [] }
+    ]);
+
+    expect(result.sourceBreakdown.find((source) => source.marketId === "strong-second")?.duplicateBookAdjustment).toBe(1);
+    expect(result.sourceBreakdown.find((source) => source.marketId === "thin-first")?.duplicateBookAdjustment).toBe(0.5);
+  });
+
+
   it("does not let temporary warning filters exclude usable markets", () => {
     const result = computeCompositeForecast([
       { marketId: "a", sourcePlatform: "POLYMARKET", question: "A", probability: null, qualityScore: 90, recencyScore: 100, resolutionStatus: ResolutionStatus.OPEN, warnings: [] },
@@ -233,7 +274,8 @@ describe("computeCompositeForecast", () => {
       ],
       { targetMetric: "presidential-winner-2028" }
     );
-    expect(result.compositeProbability).toBeCloseTo(0.57);
+    expect(result.compositeProbability).toBeCloseTo(0.5766666667);
+    expect(result.sourceBreakdown.find((source) => source.marketId === "candidate-book")?.duplicateBookAdjustment).toBe(0.5);
     expect(result.compositeProbability).toBeLessThan(1);
   });
 });
