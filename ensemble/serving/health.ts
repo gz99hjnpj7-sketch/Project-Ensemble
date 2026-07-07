@@ -1,5 +1,6 @@
 import type { IngestionRunStatus } from "@prisma/client";
 import { prisma } from "@/ensemble/db/prisma";
+import { databaseUnavailableMessage, isDatabaseUnavailableError } from "./db-errors";
 
 export type HealthStatus = "healthy" | "degraded" | "unhealthy";
 
@@ -14,6 +15,7 @@ type HealthRun = {
 };
 
 type HealthForecast = { slug: string; title: string; sourceCount: number };
+type HealthClusterRow = { slug: string; title: string; current: { computedAt: Date | null; sourceCount: number } | null };
 
 export type HealthReadModel = {
   status: HealthStatus;
@@ -33,10 +35,17 @@ export type HealthReadModel = {
 };
 
 export async function getHealthStatus(): Promise<HealthReadModel> {
-  const [latestRun, clusters] = await Promise.all([
-    prisma.ingestionRun.findFirst({ orderBy: { startedAt: "desc" } }),
-    prisma.forecastCluster.findMany({ include: { current: true } })
-  ]);
+  let latestRun: Awaited<ReturnType<typeof prisma.ingestionRun.findFirst>>;
+  let clusters: HealthClusterRow[];
+  try {
+    [latestRun, clusters] = await Promise.all([
+      prisma.ingestionRun.findFirst({ orderBy: { startedAt: "desc" } }),
+      prisma.forecastCluster.findMany({ include: { current: true } })
+    ]);
+  } catch (error) {
+    if (!isDatabaseUnavailableError(error)) throw error;
+    return buildHealthStatus({ latestRun: null, forecasts: [], latestComputedAt: null, extraErrors: [databaseUnavailableMessage(error)] });
+  }
   const latestComputedAt = clusters
     .map((cluster) => cluster.current?.computedAt)
     .filter((value): value is Date => Boolean(value))
@@ -48,9 +57,9 @@ export async function getHealthStatus(): Promise<HealthReadModel> {
   });
 }
 
-export function buildHealthStatus(input: { latestRun: HealthRun | null; forecasts: HealthForecast[]; latestComputedAt: Date | null }): HealthReadModel {
+export function buildHealthStatus(input: { latestRun: HealthRun | null; forecasts: HealthForecast[]; latestComputedAt: Date | null; extraErrors?: string[] }): HealthReadModel {
   const zeroSourceForecasts = input.forecasts.filter((forecast) => forecast.sourceCount <= 0).map(({ slug, title }) => ({ slug, title }));
-  const errors = normalizeErrors(input.latestRun?.errors ?? []);
+  const errors = [...normalizeErrors(input.latestRun?.errors ?? []), ...(input.extraErrors ?? [])];
   const latestRun = input.latestRun ? {
     id: input.latestRun.id,
     status: input.latestRun.status,

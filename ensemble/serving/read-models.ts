@@ -1,39 +1,49 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/ensemble/db/prisma";
 import { generateFutureNewsHeadline, generateFutureNewsStoryCard } from "@/ensemble/news/headlines";
+import { databaseUnavailableMessage, isDatabaseUnavailableError } from "./db-errors";
 
 export type ForecastListFilters = { category?: string | null; confidence?: string | null; warningsOnly?: boolean; query?: string | null };
 
 export async function getForecastDashboard(filters: ForecastListFilters = {}) {
-  const [clusters, unclusteredCount, warningCount, lastRun] = await Promise.all([
-    prisma.forecastCluster.findMany({
-      where: { category: filters.category && filters.category !== "ALL" ? (filters.category as Prisma.EnumForecastCategoryFilter["equals"]) : undefined, title: filters.query ? { contains: filters.query, mode: "insensitive" } : undefined },
-      include: {
-        current: true,
-        _count: { select: { markets: true } },
-        compositeForecasts: {
-          orderBy: { computedAt: "desc" },
-          take: 80,
-          select: { computedAt: true, compositeProbability: true, sourceBreakdown: true, algorithmVersion: true }
+  let clusters: any[];
+  let unclusteredCount: number;
+  let warningCount: number;
+  let lastRun: any;
+  try {
+    [clusters, unclusteredCount, warningCount, lastRun] = await Promise.all([
+      prisma.forecastCluster.findMany({
+        where: { category: filters.category && filters.category !== "ALL" ? (filters.category as Prisma.EnumForecastCategoryFilter["equals"]) : undefined, title: filters.query ? { contains: filters.query, mode: "insensitive" } : undefined },
+        include: {
+          current: true,
+          _count: { select: { markets: true } },
+          compositeForecasts: {
+            orderBy: { computedAt: "desc" },
+            take: 80,
+            select: { computedAt: true, compositeProbability: true, sourceBreakdown: true, algorithmVersion: true }
+          },
+          markets: { include: { market: { include: { snapshots: { orderBy: { observedAt: "desc" }, take: 80 }, qualityScores: { orderBy: { computedAt: "desc" }, take: 1 } } } } }
         },
-        markets: { include: { market: { include: { snapshots: { orderBy: { observedAt: "desc" }, take: 80 }, qualityScores: { orderBy: { computedAt: "desc" }, take: 1 } } } } }
-      },
-      orderBy: [{ category: "asc" }, { title: "asc" }]
-    }),
-    prisma.normalizedMarket.count({ where: { clusterMemberships: { none: {} } } }),
-    prisma.signalWarning.count(),
-    prisma.ingestionRun.findFirst({ orderBy: { startedAt: "desc" } })
-  ]);
+        orderBy: [{ category: "asc" }, { title: "asc" }]
+      }),
+      prisma.normalizedMarket.count({ where: { clusterMemberships: { none: {} } } }),
+      prisma.signalWarning.count(),
+      prisma.ingestionRun.findFirst({ orderBy: { startedAt: "desc" } })
+    ]);
+  } catch (error) {
+    if (!isDatabaseUnavailableError(error)) throw error;
+    return { forecasts: [], summary: { forecastCount: 0, clusteredMarketCount: 0, unclusteredMarketCount: 0, warningCount: 0, lastRun: null, errors: [databaseUnavailableMessage(error)] } };
+  }
   const forecasts = clusters.map((cluster) => {
     const sourceAudit = normalizeSourceBreakdown(cluster.current?.sourceBreakdown ?? null);
     const algorithmVersion = cluster.current?.algorithmVersion ?? sourceAudit.algorithmVersion;
-    const comparableForecasts = comparableCompositeForecasts(cluster.compositeForecasts, algorithmVersion);
-    const history = [...comparableForecasts].reverse().map((forecast) => ({ observedAt: forecast.computedAt, probability: forecast.compositeProbability }));
+    const comparableForecasts = comparableCompositeForecasts(cluster.compositeForecasts as any[], algorithmVersion);
+    const history = [...comparableForecasts].reverse().map((forecast: any) => ({ observedAt: forecast.computedAt, probability: forecast.compositeProbability }));
     const movement = computeMovement(history);
     const compositeProbability = cluster.current?.compositeProbability ?? null;
     const futureNews = generateFutureNewsHeadline({ slug: cluster.slug, title: cluster.title, probability: compositeProbability, movement, outcomeBreakdown: sourceAudit.outcomeBreakdown, sources: sourceAudit.sources });
     const sourceRoleCounts = computeSourceRoleCounts(sourceAudit.sources);
-    const sourceDrivers = buildSourceDrivers(cluster.markets.map((membership) => ({
+    const sourceDrivers = buildSourceDrivers(cluster.markets.map((membership: any) => ({
       id: membership.market.id,
       question: membership.market.question,
       sourcePlatform: membership.market.sourcePlatform,
@@ -58,7 +68,7 @@ export async function getForecastDashboard(filters: ForecastListFilters = {}) {
   })
     .filter((forecast) => (filters.confidence && filters.confidence !== "ALL" ? forecast.confidence === filters.confidence : true))
     .filter((forecast) => (filters.warningsOnly ? forecast.warningCount > 0 : true));
-  return { forecasts, summary: { forecastCount: forecasts.length, clusteredMarketCount: clusters.reduce((sum, cluster) => sum + cluster._count.markets, 0), unclusteredMarketCount: unclusteredCount, warningCount, lastRun: lastRun ? { id: lastRun.id, status: lastRun.status, startedAt: lastRun.startedAt, finishedAt: lastRun.finishedAt } : null } };
+  return { forecasts, summary: { forecastCount: forecasts.length, clusteredMarketCount: clusters.reduce((sum, cluster) => sum + cluster._count.markets, 0), unclusteredMarketCount: unclusteredCount, warningCount, lastRun: lastRun ? { id: lastRun.id, status: lastRun.status, startedAt: lastRun.startedAt, finishedAt: lastRun.finishedAt } : null, errors: [] } };
 }
 
 export async function getForecastList(filters: ForecastListFilters = {}) {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { computeSourceRoleCounts, computeMovement, buildSourceDrivers } from "@/ensemble/serving/read-models";
 
 describe("V1.4 read-model helpers", () => {
@@ -63,4 +63,38 @@ describe("V1.4 read-model helpers", () => {
 
     expect(drivers).toEqual([]);
   });
+
+  it("returns an empty dashboard model when the database is unavailable", async () => {
+    vi.resetModules();
+    vi.doMock("@/ensemble/db/prisma", () => ({
+      prisma: {
+        forecastCluster: { findMany: vi.fn().mockRejectedValue(databaseDownError()) },
+        normalizedMarket: { count: vi.fn().mockRejectedValue(databaseDownError()) },
+        signalWarning: { count: vi.fn().mockRejectedValue(databaseDownError()) },
+        ingestionRun: { findFirst: vi.fn().mockRejectedValue(databaseDownError()) }
+      }
+    }));
+    const { getForecastDashboard } = await import("@/ensemble/serving/read-models");
+
+    await expect(getForecastDashboard()).resolves.toEqual({
+      forecasts: [],
+      summary: {
+        forecastCount: 0,
+        clusteredMarketCount: 0,
+        unclusteredMarketCount: 0,
+        warningCount: 0,
+        lastRun: null,
+        errors: ["Database unavailable: Can't reach database server at `localhost:5432`"]
+      }
+    });
+  });
 });
+
+afterEach(() => {
+  vi.doUnmock("@/ensemble/db/prisma");
+  vi.resetModules();
+});
+
+function databaseDownError() {
+  return new Error("Can't reach database server at `localhost:5432`");
+}

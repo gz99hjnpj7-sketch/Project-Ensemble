@@ -48,6 +48,26 @@ describe("V1.4 UI story surfaces", () => {
     expect(screen.getByRole("table")).toBeInTheDocument();
   });
 
+  it("renders a readable database-unavailable state instead of a generic empty cache message", async () => {
+    vi.mocked(getHealthStatus).mockResolvedValue({
+      status: "unhealthy",
+      latestRun: null,
+      forecastCount: 0,
+      zeroSourceForecasts: [],
+      latestComputedAt: null,
+      errors: ["Database unavailable: Can't reach database server at `localhost:5432`"]
+    } as any);
+    vi.mocked(getForecastDashboard).mockResolvedValue({
+      forecasts: [],
+      summary: { forecastCount: 0, clusteredMarketCount: 0, unclusteredMarketCount: 0, warningCount: 0, lastRun: null, errors: ["Database unavailable: Can't reach database server at `localhost:5432`"] }
+    } as any);
+
+    render(await Home({ searchParams: Promise.resolve({}) }));
+
+    expect(screen.getByText("Database unavailable: Can't reach database server at `localhost:5432`")).toBeInTheDocument();
+    expect(screen.getByText("Forecast data is unavailable because the database cannot be reached. Start Postgres, then rerun ingestion.")).toBeInTheDocument();
+  });
+
   it("renders story hero, movement explanation, trust check, source basis, watch items, and source audit", async () => {
     vi.mocked(getForecastDetail).mockResolvedValue({
       ...createForecast(0),

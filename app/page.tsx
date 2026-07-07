@@ -15,6 +15,8 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     getForecastDashboard({ query, category, confidence }),
     getHealthStatus()
   ]);
+  const primaryError = health.errors[0] ?? summary.errors?.[0] ?? null;
+  const databaseUnavailable = primaryError?.startsWith("Database unavailable:");
 
   return (
     <main className="shell">
@@ -31,6 +33,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
           <span>{health.latestRun ? `Last run ${health.latestRun.status} / ${health.latestRun.compositesUpdated} composites / ${formatTimestamp(health.latestRun.startedAt)}` : "No ingestion run yet"}</span>
           {health.zeroSourceForecasts.length ? <span>{health.zeroSourceForecasts.length} zero-source forecast{health.zeroSourceForecasts.length === 1 ? "" : "s"}</span> : null}
           {health.errors.length ? <span>{health.errors.length} connector/run error{health.errors.length === 1 ? "" : "s"}</span> : null}
+          {primaryError ? <span>{primaryError}</span> : null}
         </div>
         <form className="toolbar">
           <div style={{ position: "relative" }}>
@@ -70,7 +73,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
               <td className="muted">{formatTimestamp(forecast.computedAt)}</td>
             </tr>)}
           </tbody></table></div>
-        ) : <div className="empty">No forecast cache yet. Run the ingestion worker after seeding the database.</div>}
+        ) : <div className="empty">{databaseUnavailable ? "Forecast data is unavailable because the database cannot be reached. Start Postgres, then rerun ingestion." : "No forecast cache yet. Run the ingestion worker after seeding the database."}</div>}
       </section>
     </main>
   );

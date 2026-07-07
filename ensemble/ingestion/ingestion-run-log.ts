@@ -1,7 +1,7 @@
 import type { IngestionRunStatus, Prisma, PrismaClient } from "@prisma/client";
 
 export type IngestionCounters = {
-  connectorResults: Array<{ sourcePlatform: string; fetched: number; errors: string[] }>;
+  connectorResults: Array<{ sourcePlatform: string; fetched: number; errors: string[]; warnings?: string[]; skipped?: Array<{ sourceMarketId: string; reason: string }> }>;
   errors: string[];
   marketsFetched: number;
   marketsUpserted: number;

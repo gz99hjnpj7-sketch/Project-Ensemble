@@ -73,7 +73,8 @@ This percentage is a rough planning signal, not a mathematical truth. It should 
 
 ```text
 Current system has a reliable five-event Polymarket pipeline, audited composites,
-source movement, health reporting, and deterministic future-news story cards,
+source movement, health reporting, deterministic future-news story cards,
+and gated Kalshi evaluation plumbing for equivalent seed-event markets,
 but it is still narrow, deterministic, and not yet a full multi-source synthesis app.
 ```
 
@@ -319,8 +320,8 @@ Main code areas:
 - It has only five seed events.
 - No automatic event discovery.
 - Lightweight deterministic future-news headlines exist, but no LLM summarization or deeper narrative synthesis exists yet.
-- No real cross-market synthesis beyond Polymarket.
-- Kalshi is present as a connector boundary but is currently parked. It should not be treated as an active signal until it either produces useful equivalent markets or is explicitly removed from the enabled source path.
+- No default cross-market synthesis beyond Polymarket.
+- Kalshi is available only as a gated evaluation path behind `ENABLE_KALSHI=true`; it should not be treated as an active default signal until it proves useful for at least two of the five seed events.
 - Basic movement display exists, but true 24h/7d/30d values require enough comparable future runs.
 - Source-level movement exists on detail pages, but driver explanations are still basic.
 - Polymarket has basic retry/backoff and query-level diagnostic logging; production monitoring is still missing.
@@ -337,7 +338,7 @@ Main code areas:
 | V1.2 | Five-event source-audited terminal | Superseded | 24% |
 | V1.3 | Movement tracking, connector reliability, and first headline MVP | Completed | 32% |
 | V1.4 | Story cards and explanation layer | In progress | 38% |
-| V2.0 | Multi-source prediction-market ingestion and Kalshi decision | Planned | 48% |
+| V2.0 | Multi-source prediction-market ingestion and Kalshi evaluation | Planned / gated spike started | 48% |
 | V2.5 | Dynamic event discovery and clustering | Planned | 60% |
 | V3.0 | Full future-news synthesis layer | Planned | 72% |
 | V3.5 | Personalized future-news dashboard | Planned | 80% |
@@ -523,11 +524,9 @@ Synthesize across multiple prediction-market venues, not only Polymarket.
 
 Needed additions:
 
-- Decide whether Kalshi should be reactivated or removed from the active connector path.
-- If reactivated, make Kalshi minimally useful for equivalent seed-event markets.
-- If not reactivated, keep Kalshi clearly parked in code and docs so it does not confuse ingestion QA.
-- Normalize Kalshi equivalent markets.
-- Create source-platform-specific quote handling.
+- Keep Kalshi gated behind `ENABLE_KALSHI=true`; production default remains Polymarket-only.
+- Use the public Kalshi market-data endpoint and local seed-event filtering for the five seed-event markets only.
+- Normalize Kalshi equivalent markets with source-platform-specific quote handling.
 - Compare same-event prices across venues.
 - Avoid double counting duplicate books from different platforms.
 - Add platform diversity to quality scoring.
@@ -542,13 +541,31 @@ platformAdjustedWeight =
   * duplicateBookAdjustment
 ```
 
+Initial gated-spike defaults:
+
+- `platformReliabilityWeight.POLYMARKET = 1.0`
+- `platformReliabilityWeight.KALSHI = 0.85`
+- `duplicateBookAdjustment = 1.0` for the primary equivalent book
+- `duplicateBookAdjustment = 0.75` for first cross-platform duplicate equivalent books
+- `duplicateBookAdjustment = 0.5` for additional same-platform duplicate books
+
+Kalshi should only be considered for default activation after `ENABLE_KALSHI=true` ingestion shows at least two of the five seed events with matched Kalshi sources at quality score `>= 45` and no obvious semantic mismatch.
+
+QA note from 2026-07-07:
+
+- Kalshi public market data is reachable at `https://external-api.kalshi.com/trade-api/v2/markets`.
+- The old `trading-api.kalshi.com` host returned `401 Unauthorized` for public market fetches and should not be used for this spike.
+- Live connector probe reached Kalshi successfully but found zero seed-equivalent matches in the current paged open-market sample.
+- This is acceptable for the gated spike: no Kalshi markets are persisted into composites until the matcher finds equivalent seed-event markets.
+- Skipped-market diagnostics are intentionally compact and limited to plausible seed candidates so ingestion run logs do not balloon on sports/weather markets.
+
 Acceptance criteria:
 
 - At least two platforms contribute to at least two seed events.
 - Source audit shows platform-by-platform differences.
 - Composite handles duplicate event books safely.
 
-Current progress: **10% of this step**
+Current progress: **20% of this step**
 
 ### Step 6 - Dynamic Event Discovery
 
@@ -825,7 +842,7 @@ Highest-priority next actions:
 5. Add an ingestion audit command/script that prints the five-event source table.
 6. Make database migrations clean from an empty database.
 7. Turn current manual QA SQL into a repeatable test or script.
-8. Explicitly park/disable Kalshi in code/docs or schedule a minimal Kalshi reactivation spike.
+8. Run the gated Kalshi evaluation spike with `ENABLE_KALSHI=true` and review audit output before any default activation.
 9. Define `topicImportanceScore` before building dynamic discovery.
 
 ## 14. Definition Of Done For Final Product

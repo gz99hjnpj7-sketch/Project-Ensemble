@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { IngestionRunStatus } from "@prisma/client";
 import { buildHealthStatus } from "@/ensemble/serving/health";
 
@@ -32,6 +32,29 @@ describe("buildHealthStatus", () => {
     expect(buildHealthStatus({ latestRun: null, forecasts: [], latestComputedAt: null }).status).toBe("unhealthy");
     expect(buildHealthStatus({ latestRun: createRun(IngestionRunStatus.FAILED), forecasts: createForecasts(5), latestComputedAt: null }).status).toBe("unhealthy");
   });
+
+  it("returns a readable unhealthy status when the database is unavailable", async () => {
+    vi.resetModules();
+    vi.doMock("@/ensemble/db/prisma", () => ({
+      prisma: {
+        ingestionRun: { findFirst: vi.fn().mockRejectedValue(databaseDownError()) },
+        forecastCluster: { findMany: vi.fn().mockRejectedValue(databaseDownError()) }
+      }
+    }));
+    const { getHealthStatus } = await import("@/ensemble/serving/health");
+
+    await expect(getHealthStatus()).resolves.toMatchObject({
+      status: "unhealthy",
+      latestRun: null,
+      forecastCount: 0,
+      errors: ["Database unavailable: Can't reach database server at `localhost:5432`"]
+    });
+  });
+});
+
+afterEach(() => {
+  vi.doUnmock("@/ensemble/db/prisma");
+  vi.resetModules();
 });
 
 function createRun(status: IngestionRunStatus) {
@@ -52,4 +75,8 @@ function createForecasts(count: number) {
     title: `Forecast ${index}`,
     sourceCount: 1
   }));
+}
+
+function databaseDownError() {
+  return new Error("Can't reach database server at `localhost:5432`");
 }

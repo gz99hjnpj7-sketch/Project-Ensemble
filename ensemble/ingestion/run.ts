@@ -26,7 +26,13 @@ export async function runIngestion(options: { prisma?: PrismaClient; connectors?
       try {
         const markets = await connector.fetchMarkets(now);
         const diagnostics = connector.getDiagnostics?.() ?? { errors: [] };
-        counters.connectorResults.push({ sourcePlatform: connector.sourcePlatform, fetched: markets.length, errors: diagnostics.errors });
+        counters.connectorResults.push({
+          sourcePlatform: connector.sourcePlatform,
+          fetched: markets.length,
+          errors: diagnostics.errors,
+          ...(diagnostics.warnings?.length ? { warnings: diagnostics.warnings } : {}),
+          ...(diagnostics.skipped?.length ? { skipped: diagnostics.skipped } : {})
+        });
         counters.errors.push(...diagnostics.errors.map((error) => `${connector.sourcePlatform}: ${error}`));
         counters.marketsFetched += markets.length;
         for (const market of markets) {
