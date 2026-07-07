@@ -30,6 +30,13 @@ export type GammaEvent = {
 };
 
 export type ClobQuote = { bid: number | null; ask: number | null };
+export type HistoricalPricePoint = { timestamp: Date; price: number };
+export type PriceHistoryOptions = {
+  startTs: number;
+  endTs: number;
+  fidelity?: number;
+  interval?: "max" | "all" | "1m" | "1w" | "1d" | "6h" | "1h";
+};
 
 type ClobBook = {
   bids?: Array<{ price?: string; size?: string }>;
@@ -70,24 +77,43 @@ export class PolymarketClient {
   }
 
   async fetchClobQuote(tokenId: string): Promise<ClobQuote | null> {
-    try {
-      const url = new URL("/book", this.clobUrl);
-      url.searchParams.set("token_id", tokenId);
-      const response = await fetch(url);
-      if (!response.ok) return null;
-      const book = (await response.json()) as ClobBook;
-      return { bid: bestBid(book.bids), ask: bestAsk(book.asks) };
-    } catch {
-      return null;
-    }
+    const url = new URL("/book", this.clobUrl);
+    url.searchParams.set("token_id", tokenId);
+    const response = await this.fetchResponse(url, `Polymarket CLOB book ${tokenId}`);
+    const book = (await response.json()) as ClobBook;
+    return { bid: bestBid(book.bids), ask: bestAsk(book.asks) };
+  }
+
+  async fetchBatchPricesHistory(markets: string[], options: PriceHistoryOptions): Promise<Map<string, HistoricalPricePoint[]>> {
+    if (!markets.length) return new Map();
+    const url = new URL("/batch-prices-history", this.clobUrl);
+    const body = {
+      markets,
+      startTs: options.startTs,
+      endTs: options.endTs,
+      ...(options.interval ? { interval: options.interval } : {}),
+      fidelity: options.fidelity ?? 60
+    };
+    const response = await this.fetchResponse(url, "Polymarket CLOB batch prices history", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    const payload = await response.json();
+    return parseBatchHistory(markets, payload);
   }
 
   private async fetchJson(url: URL, label: string): Promise<any> {
+    const response = await this.fetchResponse(url, label);
+    return response.json();
+  }
+
+  private async fetchResponse(url: URL, label: string, init?: RequestInit): Promise<Response> {
     let lastError: unknown = null;
     for (let attempt = 1; attempt <= this.maxAttempts; attempt += 1) {
       try {
-        const response = await fetch(url);
-        if (response.ok) return response.json();
+        const response = await fetch(url, init);
+        if (response.ok) return response;
         const message = `${label} request failed: ${response.status} ${response.statusText}`;
         if (!isRetryableStatus(response.status) || attempt === this.maxAttempts) throw new Error(message);
         lastError = new Error(message);
@@ -123,4 +149,30 @@ function toNumber(value: unknown): number | null {
   if (value === null || value === undefined || value === "") return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+function parseBatchHistory(markets: string[], payload: unknown): Map<string, HistoricalPricePoint[]> {
+  const result = new Map<string, HistoricalPricePoint[]>();
+  const history = (payload as { history?: unknown })?.history;
+  if (!history || typeof history !== "object") return result;
+  if (Array.isArray(history)) {
+    if (markets[0]) result.set(markets[0], parseHistoryPoints(history));
+    return result;
+  }
+  for (const [market, points] of Object.entries(history as Record<string, unknown>)) {
+    result.set(market, parseHistoryPoints(Array.isArray(points) ? points : []));
+  }
+  return result;
+}
+
+function parseHistoryPoints(points: unknown[]): HistoricalPricePoint[] {
+  return points
+    .map((point) => {
+      const record = point as { t?: unknown; p?: unknown };
+      const timestamp = toNumber(record.t);
+      const price = toNumber(record.p);
+      if (timestamp === null || price === null) return null;
+      return { timestamp: new Date(timestamp * 1000), price };
+    })
+    .filter((point): point is HistoricalPricePoint => point !== null);
 }

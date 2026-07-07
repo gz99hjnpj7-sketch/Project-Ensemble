@@ -6,6 +6,7 @@ import type { MarketConnector } from "@/ensemble/connectors/types";
 import { prisma as defaultPrisma } from "@/ensemble/db/prisma";
 import { matchDeterministically } from "@/ensemble/matching/deterministic";
 import { toPrismaMatchMethod } from "@/ensemble/matching/types";
+import { backfillPolymarketSourceHistory } from "./history";
 import { createIngestionRun, finishIngestionRun, type IngestionCounters } from "./ingestion-run-log";
 import { persistMarketObservation } from "./persist";
 
@@ -20,7 +21,6 @@ export async function runIngestion(options: { prisma?: PrismaClient; connectors?
   const affectedClusterIds = new Set<string>();
   try {
     await seedForecastClusters(db);
-    await resetSeedClusterOutputs(db);
     const clusters = await db.forecastCluster.findMany();
     for (const connector of connectors) {
       try {
@@ -33,7 +33,7 @@ export async function runIngestion(options: { prisma?: PrismaClient; connectors?
           const match = matchDeterministically(market as any, clusters);
           const result = await persistMarketObservation(db, market, run.id, match, now);
           counters.marketsUpserted += 1;
-          counters.snapshotsWritten += 1;
+          counters.snapshotsWritten += result.snapshotWritten ? 1 : 0;
           counters.matchDecisionsWritten += 1;
           counters.warningsWritten += result.warningCount;
           if (result.matchedClusterId) affectedClusterIds.add(result.matchedClusterId);
@@ -47,6 +47,9 @@ export async function runIngestion(options: { prisma?: PrismaClient; connectors?
     const rematch = await rebuildClusterMemberships(db, clusters, run.id, now);
     counters.matchDecisionsWritten += rematch.matchDecisionsWritten;
     for (const clusterId of rematch.affectedClusterIds) affectedClusterIds.add(clusterId);
+    const history = await backfillPolymarketSourceHistory(db, run.id, now);
+    counters.snapshotsWritten += history.snapshotsWritten;
+    counters.errors.push(...history.errors);
     for (const clusterId of affectedClusterIds) {
       if (await recomputeClusterForecast(db, clusterId)) counters.compositesUpdated += 1;
     }
@@ -69,14 +72,9 @@ async function seedForecastClusters(db: PrismaClient): Promise<void> {
   }
 }
 
-async function resetSeedClusterOutputs(db: PrismaClient): Promise<void> {
-  await db.forecastCurrent.deleteMany();
-  await db.clusterMarket.deleteMany();
-}
-
 async function rebuildClusterMemberships(db: PrismaClient, clusters: Awaited<ReturnType<PrismaClient["forecastCluster"]["findMany"]>>, runId: string, now: Date) {
-  await db.clusterMarket.deleteMany();
   const affectedClusterIds = new Set<string>();
+  const retainedMembershipIds = new Set<string>();
   let matchDecisionsWritten = 0;
   const markets = await db.normalizedMarket.findMany({ where: { resolutionStatus: ResolutionStatus.OPEN } });
   for (const market of markets) {
@@ -95,12 +93,15 @@ async function rebuildClusterMemberships(db: PrismaClient, clusters: Awaited<Ret
     matchDecisionsWritten += 1;
     if (match.kind === "matched") {
       affectedClusterIds.add(match.clusterId);
-      await db.clusterMarket.upsert({
+      const membership = await db.clusterMarket.upsert({
         where: { clusterId_marketId: { clusterId: match.clusterId, marketId: market.id } },
         create: { clusterId: match.clusterId, marketId: market.id, sourcePlatform: market.sourcePlatform, relationship: match.method, requiresInversion: match.requiresInversion ?? false },
         update: { sourcePlatform: market.sourcePlatform, relationship: match.method, requiresInversion: match.requiresInversion ?? false }
       });
+      retainedMembershipIds.add(membership.id);
     }
   }
+  const pruned = await db.clusterMarket.deleteMany(retainedMembershipIds.size ? { where: { id: { notIn: [...retainedMembershipIds] } } } : undefined);
+  if (pruned.count > 0) for (const cluster of clusters) affectedClusterIds.add(cluster.id);
   return { affectedClusterIds, matchDecisionsWritten };
 }

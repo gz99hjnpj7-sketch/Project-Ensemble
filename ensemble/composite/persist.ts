@@ -3,7 +3,7 @@ import { seedClusters } from "@/ensemble/config/clusters";
 import { prisma as defaultPrisma } from "@/ensemble/db/prisma";
 import { computeCompositeForecast } from "./compute";
 
-const COMPOSITE_ALGORITHM_VERSION = "2026-06-23-headline-source-roles-v2";
+export const COMPOSITE_ALGORITHM_VERSION = "2026-06-23-headline-source-roles-v2";
 
 export async function recomputeClusterForecasts(db: PrismaClient = defaultPrisma): Promise<number> {
   const clusters = await db.forecastCluster.findMany({ select: { id: true } });
@@ -41,12 +41,12 @@ export async function recomputeClusterForecast(db: PrismaClient, clusterId: stri
   const headlineSourceCount = composite.sourceBreakdown.filter((source) => source.included).length;
   const warningCount = composite.sourceBreakdown.reduce((sum, source) => sum + source.warnings.length, 0);
   const created = await db.compositeForecast.create({
-    data: { clusterId: cluster.id, compositeProbability: composite.compositeProbability, confidence: composite.confidence, confidenceBand: composite.policy.confidenceBand.toUpperCase() as any, qualityScore: composite.qualityScore, sourceBreakdown: payload }
+    data: { clusterId: cluster.id, compositeProbability: composite.compositeProbability, confidence: composite.confidence, confidenceBand: composite.policy.confidenceBand.toUpperCase() as any, qualityScore: composite.qualityScore, sourceBreakdown: payload, algorithmVersion: COMPOSITE_ALGORITHM_VERSION }
   });
   await db.forecastCurrent.upsert({
     where: { clusterId: cluster.id },
-    create: { clusterId: cluster.id, latestCompositeId: created.id, compositeProbability: composite.compositeProbability, confidence: composite.confidence, confidenceBand: composite.policy.confidenceBand.toUpperCase() as any, qualityScore: composite.qualityScore, sourceCount: headlineSourceCount, warningCount, sourceBreakdown: payload, policy: composite.policy, computedAt: created.computedAt },
-    update: { latestCompositeId: created.id, compositeProbability: composite.compositeProbability, confidence: composite.confidence, confidenceBand: composite.policy.confidenceBand.toUpperCase() as any, qualityScore: composite.qualityScore, sourceCount: headlineSourceCount, warningCount, sourceBreakdown: payload, policy: composite.policy, computedAt: created.computedAt }
+    create: { clusterId: cluster.id, latestCompositeId: created.id, compositeProbability: composite.compositeProbability, confidence: composite.confidence, confidenceBand: composite.policy.confidenceBand.toUpperCase() as any, qualityScore: composite.qualityScore, sourceCount: headlineSourceCount, warningCount, sourceBreakdown: payload, policy: composite.policy, algorithmVersion: COMPOSITE_ALGORITHM_VERSION, computedAt: created.computedAt },
+    update: { latestCompositeId: created.id, compositeProbability: composite.compositeProbability, confidence: composite.confidence, confidenceBand: composite.policy.confidenceBand.toUpperCase() as any, qualityScore: composite.qualityScore, sourceCount: headlineSourceCount, warningCount, sourceBreakdown: payload, policy: composite.policy, algorithmVersion: COMPOSITE_ALGORITHM_VERSION, computedAt: created.computedAt }
   });
   return true;
 }

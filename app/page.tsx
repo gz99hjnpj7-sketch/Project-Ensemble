@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Search } from "lucide-react";
 import { getForecastDashboard } from "@/ensemble/serving/read-models";
+import { getHealthStatus } from "@/ensemble/serving/health";
 import { formatTimestamp } from "@/ensemble/utils/date";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -10,7 +11,10 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
   const query = getParam(params.q);
   const category = getParam(params.category) ?? "ALL";
   const confidence = getParam(params.confidence) ?? "ALL";
-  const { forecasts, summary } = await getForecastDashboard({ query, category, confidence });
+  const [{ forecasts, summary }, health] = await Promise.all([
+    getForecastDashboard({ query, category, confidence }),
+    getHealthStatus()
+  ]);
 
   return (
     <main className="shell">
@@ -22,6 +26,12 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
         <span className="muted">{summary.lastRun ? formatTimestamp(summary.lastRun.startedAt) : "No run yet"}</span>
       </header>
       <section className="terminal">
+        <div className={`statusBanner ${health.status}`}>
+          <strong>{health.status.toUpperCase()}</strong>
+          <span>{health.latestRun ? `Last run ${health.latestRun.status} / ${health.latestRun.compositesUpdated} composites / ${formatTimestamp(health.latestRun.startedAt)}` : "No ingestion run yet"}</span>
+          {health.zeroSourceForecasts.length ? <span>{health.zeroSourceForecasts.length} zero-source forecast{health.zeroSourceForecasts.length === 1 ? "" : "s"}</span> : null}
+          {health.errors.length ? <span>{health.errors.length} connector/run error{health.errors.length === 1 ? "" : "s"}</span> : null}
+        </div>
         <form className="toolbar">
           <div style={{ position: "relative" }}>
             <Search size={16} style={{ position: "absolute", left: 12, top: 12, color: "var(--muted)" }} />
@@ -34,6 +44,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
             <option value="ALL">All confidence</option><option value="HIGH">High</option><option value="MEDIUM">Medium</option><option value="LOW">Low</option>
           </select>
         </form>
+        {forecasts.length ? <FutureNewsBrief forecasts={forecasts} /> : null}
         {forecasts.length ? (
           <div className="tableWrap"><table><thead><tr><th>Event</th><th>Composite</th><th>Movement</th><th>Confidence</th><th>Quality</th><th>Headline sources</th><th>Updated</th></tr></thead><tbody>
             {forecasts.map((forecast) => <tr key={forecast.id}>
@@ -55,7 +66,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
               <td className="movementCell"><MovementSummary movement={forecast.movement} /></td>
               <td><span className={`pill ${forecast.confidence.toLowerCase()}`}>{forecast.confidence}</span></td>
               <td><span className="pill">Q{forecast.qualityScore}</span></td>
-              <td><span className="pill">{forecast.marketCount} headline</span></td>
+              <td><span className="pill">{forecast.sourceRoleCounts?.headline ?? forecast.marketCount} headline</span></td>
               <td className="muted">{formatTimestamp(forecast.computedAt)}</td>
             </tr>)}
           </tbody></table></div>
@@ -66,7 +77,39 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
 }
 
 function getParam(value: string | string[] | undefined): string | undefined { return Array.isArray(value) ? value[0] : value; }
+function FutureNewsBrief({ forecasts }: { forecasts: any[] }) {
+  return (
+    <section className="briefBand" aria-label="Future News Brief">
+      <div className="briefHeader">
+        <h2>Future News Brief</h2>
+        <span className="muted">Market-implied story cards.</span>
+      </div>
+      <div className="briefGrid">
+        {forecasts.map((forecast) => (
+          <Link href={`/forecasts/${forecast.slug}`} className="storyCard" key={forecast.id}>
+            <div className="storyCardTop">
+              <span className="pill">{forecast.category}</span>
+              <span className={`pill ${trustClass(forecast.storyCard?.trustLabel)}`}>Trust: {forecast.storyCard?.trustLabel ?? "Watch closely"}</span>
+            </div>
+            <strong>{forecast.storyCard?.headline ?? forecast.futureNews.headline}</strong>
+            <span className="storyDek">{forecast.storyCard?.dek ?? forecast.futureNews.summary}</span>
+            <div className="storyMeta">
+              <span className="prob">{formatProbability(forecast.compositeProbability)}</span>
+              <MovementSummary movement={forecast.movement} />
+            </div>
+            <span className="muted">{compactCardBasis(forecast)}</span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
 function formatProbability(value: number | null): string { return value === null ? "n/a" : `${Math.round(value * 100)}%`; }
+function compactCardBasis(forecast: any): string {
+  const counts = forecast.sourceRoleCounts;
+  if (!counts) return forecast.storyCard?.sourceBasis ?? forecast.futureNews.basis;
+  return `${counts.headline} headline${counts.supporting ? ` · ${counts.supporting} supporting` : ""}`;
+}
 function formatPoints(value: number | null | undefined): string {
   if (typeof value !== "number") return "n/a";
   const points = value * 100;
@@ -76,6 +119,11 @@ function formatPoints(value: number | null | undefined): string {
 function movementClass(value: number | null | undefined): string {
   if (typeof value !== "number" || Math.abs(value) < 0.0005) return "muted";
   return value > 0 ? "moveUp" : "moveDown";
+}
+function trustClass(value: string | undefined): string {
+  if (value === "High trust") return "high";
+  if (value === "Use caution") return "low";
+  return "medium";
 }
 function MovementSummary({ movement }: { movement: any }) {
   const primary = movement?.day ?? movement?.sinceFirst ?? movement?.previousRun ?? null;

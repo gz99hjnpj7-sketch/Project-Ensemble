@@ -1,6 +1,6 @@
 # Future News App Project Tracker
 
-Last updated: 2026-06-23
+Last updated: 2026-07-07
 
 This is the active product tracker for the Future News / Ensemble app. It should **not** be archived. Keep this file current whenever the product goal, version status, roadmap, data pipeline, or quality bar changes.
 
@@ -57,23 +57,24 @@ The final goal is not just a table of prediction-market prices. The final goal i
 
 ## 3. Current Status Summary
 
-Current version: **V1.2 - Deterministic Five-Event Forecast Terminal**
+Current version: **V1.4 - Story Cards + Explanation Layer**
 
 Milestone state:
 
 ```text
 V0 is archived.
-V1.2 is the current active baseline.
-V1.3 is in progress.
+V1.3 is the completed reliability and movement baseline.
+V1.4 is in progress as the active product-experience milestone.
 ```
 
-Current estimated progress toward final product: **roughly 24% achieved**
+Current estimated progress toward final product: **roughly 38% achieved**
 
 This percentage is a rough planning signal, not a mathematical truth. It should help answer "what state are we in?" but should not become a target to optimize directly.
 
 ```text
-Current system has a real working pipeline and audited composites,
-but it is still narrow, deterministic, and not yet a full future-news synthesis app.
+Current system has a reliable five-event Polymarket pipeline, audited composites,
+source movement, health reporting, and deterministic future-news story cards,
+but it is still narrow, deterministic, and not yet a full multi-source synthesis app.
 ```
 
 Tracking convention:
@@ -88,19 +89,19 @@ Do not chase the number at the expense of product coherence.
 
 | Area | Weight toward final | Current completion | Weighted progress |
 | --- | ---: | ---: | ---: |
-| Data ingestion | 15% | 45% | 6.75% |
-| Event matching/clustering | 15% | 30% | 4.50% |
-| Source quality engine | 15% | 70% | 10.50% |
-| Composite math | 15% | 45% | 6.75% |
-| Change detection | 10% | 5% | 0.50% |
-| News synthesis | 15% | 0% | 0.00% |
-| UI/product experience | 10% | 30% | 3.00% |
-| Operations/reliability | 5% | 35% | 1.75% |
+| Data ingestion | 15% | 60% | 9.00% |
+| Event matching/clustering | 15% | 35% | 5.25% |
+| Source quality engine | 15% | 75% | 11.25% |
+| Composite math | 15% | 55% | 8.25% |
+| Change detection | 10% | 45% | 4.50% |
+| News synthesis | 15% | 25% | 3.75% |
+| UI/product experience | 10% | 55% | 5.50% |
+| Operations/reliability | 5% | 60% | 3.00% |
 
-Weighted total: roughly **24% to 34%**, depending on how much credit is given to the existing backend. For tracking discipline, use the conservative label:
+Weighted total: roughly **38% to 50%**, depending on how much credit is given to the existing backend. For tracking discipline, use the conservative label:
 
 ```text
-Official current progress band: about 24%
+Official current progress band: about 38%
 ```
 
 ## 4. Version History
@@ -130,8 +131,8 @@ Current convention:
 
 ```text
 V0 = archived prototype in archive/ensemble-v1
-V1.2 = current active baseline in repo root
-V1.3 = next milestone to start after this baseline
+V1.3 = completed reliability and movement baseline in repo root
+V1.4 = active story-card and explanation milestone
 ```
 
 ### V0 - Prototype / Archived Root Version
@@ -201,7 +202,7 @@ Approx final-goal progress: **20%**
 
 Date: 2026-06-23
 
-Status: Current active baseline. This is the version to preserve as the reference point before starting V1.3.
+Status: Superseded by V1.3/V1.4.
 
 What it achieved:
 
@@ -235,6 +236,38 @@ V1.2 baseline criteria:
 - Each of the five current events has at least one included source.
 - Current source/composite math has been manually QA'd against the dashboard.
 - Tests and typecheck had passed at the time this baseline was recorded.
+
+### V1.3 - Movement + Reliability
+
+Date: 2026-07-07
+
+Status: Completed reliability and movement baseline.
+
+What it achieved:
+
+- Added durable algorithm-version comparability for current and historical composites.
+- Added Polymarket historical source backfill into `MarketSnapshot`.
+- Added honest composite movement fields and real source-level movement drivers.
+- Made ingestion non-destructive so current forecasts survive connector failures.
+- Added snapshot dedupe, bounded CLOB concurrency, retry/backoff, connector diagnostics, and `/api/health`.
+- Kept Kalshi parked unless `ENABLE_KALSHI=true`.
+
+Approx final-goal progress: **32%**
+
+### V1.4 - Story Cards + Explanation Layer
+
+Date: 2026-07-07
+
+Status: Active milestone.
+
+What it adds:
+
+- Deterministic story cards with headline, lead, change summary, trust label, source basis, watch items, and movement explanations.
+- Dashboard “Future News Brief” story-card band above the dense terminal table.
+- Detail-page sections for why the forecast moved, trust checks, source basis, watch items, chart, and source audit.
+- API/read-model additions for `storyCard` and accurate `sourceRoleCounts`.
+
+Approx final-goal progress target: **38%**
 
 ## 5. Current Architecture
 
@@ -301,9 +334,9 @@ Main code areas:
 
 | Version | Target | Status | Rough target progress |
 | --- | --- | --- | ---: |
-| V1.2 | Five-event source-audited terminal | Current baseline | 24% |
-| V1.3 | Movement tracking, connector reliability, and first headline MVP | In progress | 32% |
-| V1.4 | Event detail pages, source audit UI, and lightweight story cards | Planned | 38% |
+| V1.2 | Five-event source-audited terminal | Superseded | 24% |
+| V1.3 | Movement tracking, connector reliability, and first headline MVP | Completed | 32% |
+| V1.4 | Story cards and explanation layer | In progress | 38% |
 | V2.0 | Multi-source prediction-market ingestion and Kalshi decision | Planned | 48% |
 | V2.5 | Dynamic event discovery and clustering | Planned | 60% |
 | V3.0 | Full future-news synthesis layer | Planned | 72% |

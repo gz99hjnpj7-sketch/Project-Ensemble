@@ -132,6 +132,7 @@ model MarketSnapshot {
   @@index([marketId, observedAt])
   @@index([sourcePlatform, observedAt])
   @@index([ingestionRunId])
+  @@unique([marketId, observedAt])
 }
 
 model ForecastCluster {
@@ -191,9 +192,11 @@ model CompositeForecast {
   confidenceBand       ConfidenceBand     @default(NORMAL)
   qualityScore         Float
   sourceBreakdown      Json
+  algorithmVersion     String             @default("legacy")
   computedAt           DateTime           @default(now())
 
   @@index([clusterId, computedAt])
+  @@index([clusterId, algorithmVersion, computedAt])
 }
 
 model ForecastCurrent {
@@ -209,11 +212,13 @@ model ForecastCurrent {
   warningCount         Int              @default(0)
   sourceBreakdown      Json
   policy               Json
+  algorithmVersion     String           @default("legacy")
   computedAt           DateTime?
   updatedAt            DateTime         @updatedAt
 
   @@index([confidence])
   @@index([updatedAt])
+  @@index([algorithmVersion])
 }
 
 model SignalWarning {
